@@ -380,9 +380,9 @@ function ContentEditor({
   const titleError = errors.title ?? (titleProblem ? "Add a title to publish." : undefined);
 
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col lg:h-dvh lg:overflow-hidden">
       {/* Action bar */}
-      <div className="sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-page/95 px-[var(--page-pad)] py-2.5 backdrop-blur">
+      <div className="sticky top-0 z-20 flex shrink-0 items-center gap-3 border-b border-line bg-page/95 px-[var(--page-pad)] py-2.5 backdrop-blur">
         <GuardedLink href="/content" className="flex items-center gap-1.5 text-[12px] font-semibold text-secondary hover:text-ink">
           <ArrowLeft size={14} aria-hidden /> Content
         </GuardedLink>
@@ -456,13 +456,13 @@ function ContentEditor({
       </div>
 
       {banner && (
-        <div className="mx-auto w-full max-w-[1280px] px-[var(--page-pad)] pt-4">
+        <div className="mx-auto w-full max-w-[1280px] shrink-0 px-[var(--page-pad)] pt-4">
           <StatusBanner banner={banner} onReload={onReload} onDismiss={() => setBanner(null)} />
         </div>
       )}
 
       {recoveryDraft && (
-        <div className="mx-auto w-full max-w-[1280px] px-[var(--page-pad)] pt-4">
+        <div className="mx-auto w-full max-w-[1280px] shrink-0 px-[var(--page-pad)] pt-4">
           <div className="flex items-center gap-3 rounded-md border border-warning bg-warning-bg px-4 py-3">
             <CircleAlert size={16} className="mt-px shrink-0 text-warning" aria-hidden />
             <p className="flex-1 text-[12.5px] text-secondary">
@@ -482,8 +482,8 @@ function ContentEditor({
       )}
 
       {/* Writing area + sidebar */}
-      <div className="mx-auto grid w-full max-w-[1280px] grid-cols-1 gap-5 p-[var(--page-pad)] lg:grid-cols-[minmax(0,1fr)_var(--editor-sidebar-w)]">
-        <div className="flex min-w-0 flex-col gap-3">
+      <div className="mx-auto grid w-full max-w-[1280px] grid-cols-1 gap-5 p-[var(--page-pad)] lg:grid-cols-[minmax(0,1fr)_var(--editor-sidebar-w)] lg:min-h-0 lg:flex-1 lg:overflow-hidden lg:py-0">
+        <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto lg:py-[var(--page-pad)] lg:pr-2">
           <div>
             <label htmlFor="content-title" className="sr-only">
               Title
@@ -519,7 +519,7 @@ function ContentEditor({
           )}
         </div>
 
-        <aside aria-label="Content settings" className="min-w-0">
+        <aside aria-label="Content settings" className="min-w-0 lg:min-h-0 lg:overflow-y-auto lg:py-[var(--page-pad)] lg:pr-1">
           <EditorSidebar
             form={form}
             type={type}
