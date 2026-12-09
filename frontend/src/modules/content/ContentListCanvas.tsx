@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FileText, Plus, SearchX } from "lucide-react";
 import { DataTable, type DataTableColumn, type DataTableSort } from "@/components/ui/DataTable";
@@ -14,11 +14,11 @@ import { Select } from "@/components/ui/Select";
 import { PostStatusChip } from "@/components/ui/StatusChip";
 import { TypeChip } from "@/components/ui/TypeChip";
 import { useAsync } from "@/hooks/useAsync";
-import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { formatDateTime, timeAgo } from "@/lib/format";
-import { POST_STATUSES, type ContentTypeDefinition, type PostSortKey, type PostStatus, type PostSummary } from "@/types/post";
+import { POST_STATUSES, type ContentTypeDefinition, type PostStatus, type PostSummary } from "@/types/post";
 import { getContentTypes, listPosts } from "./api";
 import { describeDestination, typeLabel } from "./form";
+import { useContentList } from "./useContentList";
 
 const PAGE_SIZE = 10;
 
@@ -26,14 +26,10 @@ const STATUS_LABELS: Record<PostStatus, string> = { DRAFT: "Drafts", PUBLISHED: 
 
 export function ContentListCanvas() {
   const router = useRouter();
-
-  const [type, setType] = useState("");
-  const [status, setStatus] = useState<PostStatus | "">("");
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<DataTableSort>({ key: "updatedAt", direction: "desc" });
-  const [page, setPage] = useState(0);
+  const { state, query, controller } = useContentList();
+  const { type, status, sort: sortKey, direction, page } = state;
+  const sort: DataTableSort = { key: sortKey, direction };
   const [choosingType, setChoosingType] = useState(false);
-  const debouncedQuery = useDebouncedValue(query);
 
   const types = useAsync(getContentTypes, []);
   const posts = useAsync(
@@ -41,14 +37,25 @@ export function ContentListCanvas() {
       listPosts({
         type: type || undefined,
         status: status || undefined,
-        q: debouncedQuery,
-        sort: sort.key as PostSortKey,
-        direction: sort.direction,
+        q: state.q,
+        sort: sortKey,
+        direction,
         page,
         size: PAGE_SIZE,
       }),
-    [type, status, debouncedQuery, sort, page],
+    [type, status, state.q, sortKey, direction, page],
   );
+
+  useEffect(() => {
+    if (types.data && type && !types.data.some((item) => item.key === type)) controller.act({ type: "", page: 0 });
+  }, [types.data, type, controller]);
+
+  useEffect(() => {
+    const meta = posts.data?.meta;
+    if (meta && !posts.loading && meta.totalPages > 0 && page >= meta.totalPages) {
+      controller.act({ page: meta.totalPages - 1 });
+    }
+  }, [posts.data, posts.loading, page, controller]);
 
   const hasFilters = Boolean(type || status || query);
   const rows = posts.data?.items ?? [];
@@ -87,11 +94,11 @@ export function ContentListCanvas() {
   ];
 
   const onSortChange = (key: string) => {
-    setSort((current) => ({
-      key,
-      direction: current.key === key && current.direction === "desc" ? "asc" : key === "title" ? "asc" : "desc",
-    }));
-    setPage(0);
+    controller.act({
+      sort: key as typeof sortKey,
+      direction: sortKey === key && direction === "desc" ? "asc" : key === "title" ? "asc" : "desc",
+      page: 0,
+    });
   };
 
   const newContentButton = (small = false) => (
@@ -113,8 +120,7 @@ export function ContentListCanvas() {
               placeholder="Search title, slug or content"
               value={query}
               onChange={(value) => {
-                setQuery(value);
-                setPage(0);
+                controller.setDraft(value);
               }}
             />
           </div>
@@ -122,8 +128,7 @@ export function ContentListCanvas() {
             aria-label="Filter by type"
             value={type}
             onChange={(e) => {
-              setType(e.target.value);
-              setPage(0);
+              controller.act({ type: e.target.value, page: 0 });
             }}
             className="w-[170px]"
             options={[{ value: "", label: "All types" }, ...(types.data ?? []).map((t) => ({ value: t.key, label: t.displayName }))]}
@@ -132,8 +137,7 @@ export function ContentListCanvas() {
             aria-label="Filter by status"
             value={status}
             onChange={(e) => {
-              setStatus(e.target.value as PostStatus | "");
-              setPage(0);
+              controller.act({ status: e.target.value as PostStatus | "", page: 0 });
             }}
             className="w-[150px]"
             options={[{ value: "", label: "All statuses" }, ...POST_STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] }))]}
@@ -143,10 +147,7 @@ export function ContentListCanvas() {
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => {
-                setQuery("");
-                setType("");
-                setStatus("");
-                setPage(0);
+                controller.clear();
               }}
             >
               Clear filters
@@ -188,7 +189,7 @@ export function ContentListCanvas() {
 
         {posts.data && posts.data.meta.totalElements > 0 && (
           <div className="border-t border-line px-3.5 py-2">
-            <Pagination meta={posts.data.meta} onPageChange={setPage} noun="items" />
+              <Pagination meta={posts.data.meta} onPageChange={(nextPage) => controller.act({ page: nextPage })} noun="items" />
           </div>
         )}
       </div>

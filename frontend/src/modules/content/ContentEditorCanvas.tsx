@@ -38,9 +38,10 @@ import {
   validateForm,
   withTitle,
   type EditorForm,
-  type FormFieldValue, InvalidTarget, firstInvalidTarget, FormErrors,
+  type FormFieldValue,
 } from "./form";
 import { RichTextEditor } from "./RichTextEditor";
+import { useContentListHref } from "./useContentListHref";
 import {
   readRecoveryDraft,
   removeRecoveryDraft,
@@ -54,7 +55,6 @@ export interface ContentEditorCanvasProps {
   /** The type chosen on the list screen (`?type=`), for a new item. Unknown or missing falls back to the first type. */
   initialType?: string;
 }
-const EMPTY_ERRORS: FormErrors = { fields: {} };
 function PostActionsMenu({
   canArchive,
   onArchive,
@@ -181,6 +181,7 @@ function ContentEditor({
   onReload: () => void;
 }) {
   const router = useRouter();
+  const contentListHref = useContentListHref();
   const toast = useToast();
 
   const savingRef = useRef(false);
@@ -195,9 +196,6 @@ function ContentEditor({
   const [banner, setBanner] = useState<Banner | null>(null);
   const [slugError, setSlugError] = useState<string | undefined>();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [focusRequest, setFocusRequest] = useState<{ includePublishProblems: boolean } | null>(null);
-  const handledFocusRef = useRef<{ includePublishProblems: boolean } | null>(null);
-  const [restoreCount, setRestoreCount] = useState(0);
 
   // The slug follows the title until someone edits it by hand.
   const slugFollows = useRef(slugFollowsTitle(initial));
@@ -226,7 +224,6 @@ function ContentEditor({
     if (post && recoveryDraft.baseVersion !== null) {
       setPost({ ...post, version: recoveryDraft.baseVersion });
     }
-    setRestoreCount((count) => count + 1);
     setRecoveryDraft(null);
   };
 
@@ -236,7 +233,6 @@ function ContentEditor({
   };
 
   const errors = useMemo(() => validateForm(form, type), [form, type]);
-  const visibleErrors = showErrors ? errors : EMPTY_ERRORS;
   const problems = useMemo(() => publishProblems(form, type), [form, type]);
   const wordCount = useMemo(() => countWords(form.content), [form.content]);
   // Published items must stay complete, so their gaps are always shown; for the rest, once a publish was tried.
@@ -262,12 +258,8 @@ function ContentEditor({
     } else {
       toast.error(failure.message);
     }
-    if (failure.kind === "slug-taken"){ setSlugError(failure.message);
-      setFocusRequest({includePublishProblems: false});
-    }
-    if (failure.kind === "not-publishable"){ setPublishTried(true);
-      setFocusRequest({includePublishProblems: true})
-    }
+    if (failure.kind === "slug-taken") setSlugError(failure.message);
+    if (failure.kind === "not-publishable") setPublishTried(true);
   };
 
   /** Saves the form; resolves to the saved item, or null if it couldn't be saved. */
@@ -284,7 +276,6 @@ function ContentEditor({
     }
     if (hasErrors(errors)) {
       setShowErrors(true);
-      setFocusRequest({includePublishProblems: false});
       toast.error("Fix the highlighted fields before saving.");
       return null;
     }
@@ -366,7 +357,6 @@ function ContentEditor({
     if (problems.length > 0) {
       // Same checks as the server; it would answer 422 NOT_PUBLISHABLE, so don't make the round trip.
       setPublishTried(true);
-      setFocusRequest({includePublishProblems: true});
       setBanner({ kind: "not-publishable", message: describePublishProblems(problems) });
       return;
     }
@@ -391,27 +381,11 @@ function ContentEditor({
   const contentProblem = showPublishProblems ? problems.find((problem) => problem.target === "content") : undefined;
   const titleError = errors.title ?? (titleProblem ? "Add a title to publish." : undefined);
 
-  useEffect(() => {
-    if(!focusRequest||handledFocusRef.current===focusRequest){
-      return;
-    }
-    handledFocusRef.current = focusRequest;
-    const target=firstInvalidTarget({errors:visibleErrors,
-      problems:focusRequest?.includePublishProblems? problems:[],
-      slugError,
-      type
-    });
-    if(target) {
-      focusOnInvalid(target);
-    }
-  }, [focusRequest,visibleErrors,problems,type,slugError]);
-
-
   return (
     <div className="flex flex-col">
       {/* Action bar */}
       <div className="sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-page/95 px-[var(--page-pad)] py-2.5 backdrop-blur">
-        <GuardedLink href="/content" className="flex items-center gap-1.5 text-[12px] font-semibold text-secondary hover:text-ink">
+        <GuardedLink href={contentListHref} className="flex items-center gap-1.5 text-[12px] font-semibold text-secondary hover:text-ink">
           <ArrowLeft size={14} aria-hidden /> Content
         </GuardedLink>
         <span aria-hidden className="h-4 w-px bg-line" />
@@ -539,12 +513,7 @@ function ContentEditor({
               )}
             </div>
           </div>
-          <RichTextEditor
-            key={restoreCount}
-            value={form.content}
-            onChange={onContentChange}
-            focusEndOnMount={restoreCount > 0}
-          />
+          <RichTextEditor value={form.content} onChange={onContentChange} />
           {contentProblem && isDocEmpty(form.content) && (
             <p className="text-[11px] text-error-text" role="alert">
               Add some content to publish.
@@ -600,34 +569,6 @@ function ContentEditor({
       )}
     </div>
   );
-}
-const FIELD_IDS: Record<"title" | "slug" | "excerpt", string> = {
-  title: "content-title",
-  slug: "slug",
-  excerpt: "excerpt",
-};
-
-function resolveTarget(target: InvalidTarget):HTMLElement|null {
-  if (target==="body"){
-    return document.querySelector<HTMLElement>(`[data-field-target="body"]`);
-  }
-  if (typeof target==="object"){
-    return document.getElementById(`field-${target.field}`);
-  }
-  return document.getElementById(FIELD_IDS[target]);
-}
-
-function focusOnInvalid(target: InvalidTarget) {
-  const element =resolveTarget(target);
-  if(!element){
-    return;
-  }
-  const preferReduceMotion=typeof window.matchMedia === "function"&&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;;
-
-    element.scrollIntoView?.({ block:"center",behavior:preferReduceMotion? "auto":"smooth"});
-    element.focus({preventScroll: true});
-
 }
 
 function StatusBanner({ banner, onReload, onDismiss }: { banner: Banner; onReload: () => void; onDismiss: () => void }) {

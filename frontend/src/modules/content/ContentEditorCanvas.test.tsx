@@ -13,6 +13,7 @@ import type { Post } from "@/types/post";
 import { ContentEditorCanvas } from "./ContentEditorCanvas";
 import { post, TYPES } from "./form.fixtures";
 import { readRecoveryDraft, writeRecoveryDraft } from "./recoveryDraft";
+import { CONTENT_LIST_URL_KEY } from "./listParams";
 
 // Mock only the boundaries: network, router, and UI components unrelated to saving.
 // The real editor state, keyboard listener, save function, and form helpers run.
@@ -36,7 +37,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/components/shell/NavigationGuard", () => ({
   useBlockNavigation: () => {},
-  GuardedLink: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  GuardedLink: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
 vi.mock("@/hooks/useUnsavedChangesWarning", () => ({
   useUnsavedChangesWarning: () => {},
@@ -44,38 +45,8 @@ vi.mock("@/hooks/useUnsavedChangesWarning", () => ({
 vi.mock("@/components/ui/Toast", () => ({
   useToast: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }),
 }));
-vi.mock("./EditorSidebar", () => ({
-  EditorSidebar: ({
-                    form,
-                    onSlugChange,
-                    onFieldChange,
-                  }: {
-    form?: { slug?: string; fields?: Record<string, unknown> };
-    onSlugChange?: (slug: string) => void;
-    onFieldChange?: (name: string, value: string) => void;
-  }) => (
-    <>
-      <input
-        id="slug"
-        value={form?.slug ?? ""}
-        onChange={(e) => onSlugChange?.(e.target.value)}
-      />
-      <input
-        id="field-section"
-        value={typeof form?.fields?.section === "string" ? form.fields.section : ""}
-        onChange={(e) => onFieldChange?.("section", e.target.value)}
-      />
-    </>
-  ),
-}));
-vi.mock("./RichTextEditor", () => ({
-  RichTextEditor: () => (
-    <div role="textbox" aria-label="Content" data-field-target="body" tabIndex={-1} />
-  ),
-}));
-//It were just a placeholders here and I really did want to keep this as it was, but unfortunately
-// I had to change it, but as I can see other tests trying to find through name"Title"
-//So this change have to not affect on them
+vi.mock("./EditorSidebar", () => ({ EditorSidebar: () => null }));
+vi.mock("./RichTextEditor", () => ({ RichTextEditor: () => null }));
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -112,18 +83,22 @@ function savedPost(title: string, version = 4): Post {
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   vi.resetAllMocks();
-  Element.prototype.scrollIntoView = vi.fn();
-  Object.defineProperty(window, "matchMedia", {
-    writable: true,
-    value: vi.fn().mockReturnValue({ matches: false } as unknown as MediaQueryList),
-  });
   api.getContentTypes.mockResolvedValue(TYPES);
   api.getPost.mockResolvedValue(post());
 });
 afterEach(() => cleanup());
 
 describe("ContentEdiorCanvas : Issue #4", () => {
+  it("returns to the remembered content list view", async () => {
+    sessionStorage.setItem(CONTENT_LIST_URL_KEY, "/content?type=news&status=DRAFT&q=audit&page=2");
+    await loadEditor();
+    expect(screen.getByRole("link", { name: /Content/ }).getAttribute("href")).toBe(
+      "/content?type=news&status=DRAFT&q=audit&page=2",
+    );
+  });
+
   it("saves normally when Ctrl+S is pressed once", async () => {
     // step 1: Mock a successfull backend response;
     api.updatePost.mockResolvedValue(savedPost("First"));
@@ -824,164 +799,5 @@ describe("ContentEditorCanvas : Issue #47", () => {
     expect(classes).toContain("lg:max-h-[calc(100dvh_-_var(--shell-topbar-h)_-_53px_-_var(--page-pad)_-_var(--page-pad))]");
     expect(classes).toContain("lg:overflow-y-auto");
   expect(classes).toContain("lg:overscroll-contain");
-  });
-});
-
-describe("ContentEditorCanvas : focus on invalid field", () => {
-  let focusSpy: ReturnType<typeof vi.spyOn>;
-  let scrollIntoViewMock: ReturnType<typeof vi.fn<Element["scrollIntoView"]>>;
-
-  beforeEach(() => {
-    focusSpy = vi.spyOn(HTMLElement.prototype, "focus");
-    scrollIntoViewMock = vi.fn<Element["scrollIntoView"]>();
-    Element.prototype.scrollIntoView = scrollIntoViewMock;
-  });
-
-  afterEach(() => {
-    focusSpy?.mockRestore();
-  });
-
-  async function expectFocused(element: HTMLElement | null, behavior: ScrollBehavior = "smooth") {
-    expect(element).not.toBeNull();
-    await waitFor(() => expect(document.activeElement).toBe(element));
-    expect(scrollIntoViewMock).toHaveBeenCalledWith({ block: "center", behavior });
-    expect(scrollIntoViewMock.mock.instances.at(-1)).toBe(element);
-    expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
-    expect(focusSpy.mock.instances.at(-1)).toBe(element);
-  }
-
-  it("focuses Title on save() validation error and respects reduced motion", async () => {
-    window.matchMedia = vi.fn().mockReturnValue({ matches: true } as unknown as MediaQueryList);
-    await loadEditor();
-    editTitle("x".repeat(201));
-    pressSaveShortcut();
-
-    await expectFocused(screen.getByRole("textbox", { name: "Title" }), "auto");
-  });
-
-  it("focuses body on publish() validation error", async () => {
-    api.getPost.mockResolvedValue(post({ title: "Title", content: { type: "doc" } }));
-    await loadEditor();
-    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
-
-    await expectFocused(document.querySelector('[data-field-target="body"]'));
-  });
-
-  it("focuses custom sidebar field (Documentation / Section) on publish() validation error", async () => {
-    api.getPost.mockResolvedValue(post({ type: "docs", title: "Doc", fields: {} }));
-    await loadEditor();
-    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
-
-    await expectFocused(document.getElementById("field-section"));
-  });
-
-  it("focuses Section rather than hidden invalid slug format when Publish is clicked", async () => {
-    api.getPost.mockResolvedValue(
-      post({ type: "docs", title: "Doc", slug: "Invalid Slug", fields: {} }),
-    );
-    await loadEditor();
-    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
-
-    await expectFocused(document.getElementById("field-section"));
-  });
-
-  it("focuses the format-invalid field on failing Draft Save even when higher-priority publish-only problems exist", async () => {
-    api.getPost.mockResolvedValue(
-      post({ type: "docs", title: "", content: { type: "doc" }, fields: {} }),
-    );
-
-    await loadEditor();
-    const slugInput = document.getElementById("slug") as HTMLInputElement;
-    fireEvent.change(slugInput, { target: { value: "Invalid Slug" } });
-
-    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
-
-    expect(api.updatePost).not.toHaveBeenCalled();
-    await expectFocused(slugInput);
-  });
-
-  it("does not scroll or move focus on a successful Save", async () => {
-    api.updatePost.mockResolvedValue(savedPost("Valid Title", 4));
-    await loadEditor();
-    editTitle("Valid Title");
-
-    const saveButton = screen.getByRole("button", { name: "Save draft" });
-    saveButton.focus();
-    focusSpy.mockClear();
-
-    fireEvent.click(saveButton);
-
-    await waitFor(() => expect(api.updatePost).toHaveBeenCalledTimes(1));
-    expect(document.activeElement).toBe(saveButton);
-    expect(scrollIntoViewMock).not.toHaveBeenCalled();
-    expect(focusSpy).not.toHaveBeenCalledWith({ preventScroll: true });
-  });
-
-  it("re-runs scroll and focus on repeated validation failures", async () => {
-    api.getPost.mockResolvedValue(post({ type: "docs", title: "Doc", fields: {} }));
-    await loadEditor();
-
-    const publishButton = screen.getByRole("button", { name: "Publish" });
-    const sectionInput = document.getElementById("field-section");
-
-    fireEvent.click(publishButton);
-    await expectFocused(sectionInput);
-    expect(scrollIntoViewMock).toHaveBeenCalledTimes(1);
-
-    publishButton.focus();
-    focusSpy.mockClear();
-
-    fireEvent.click(publishButton);
-    await expectFocused(sectionInput);
-    expect(scrollIntoViewMock).toHaveBeenCalledTimes(2);
-    expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
-  });
-
-  it("focuses #slug when server returns SLUG_TAKEN", async () => {
-    api.updatePost.mockRejectedValue(new ApiError("SLUG_TAKEN", "Taken", 409));
-    await loadEditor();
-    editTitle("Taken");
-    pressSaveShortcut();
-
-    await expectFocused(document.getElementById("slug"));
-  });
-
-  it("focuses missing required field on realistic server NOT_PUBLISHABLE response", async () => {
-    const req = deferred<Post>();
-    api.getPost.mockResolvedValue(post({ type: "docs", title: "Doc", fields: { section: "Intro" } }));
-    api.publishPost.mockReturnValue(req.promise);
-
-    await loadEditor();
-    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
-
-    const sectionInput = document.getElementById("field-section") as HTMLInputElement;
-    fireEvent.change(sectionInput, { target: { value: "" } });
-
-    await act(async () =>
-      req.reject(new ApiError("NOT_PUBLISHABLE", "Add the Section field before publishing.", 422)),
-    );
-
-    expect(await screen.findByText("Add the Section field before publishing.")).toBeTruthy();
-    await expectFocused(sectionInput);
-  });
-
-  it.each([
-    ["conflict", new ApiError("VERSION_CONFLICT", "Conflict", 409)],
-    ["validation", new ApiError("VALIDATION_ERROR", "Invalid", 400)],
-    ["other", new ApiError("NETWORK_ERROR", "Offline", 500)],
-  ])("does not move focus or scroll on %s error", async (_kind, error) => {
-    api.updatePost.mockRejectedValue(error);
-    await loadEditor();
-    editTitle("Edit");
-
-    const anchor = screen.getByRole("button", { name: "More actions" });
-    anchor.focus();
-    focusSpy.mockClear();
-    pressSaveShortcut();
-
-    await waitFor(() => expect(api.updatePost).toHaveBeenCalledTimes(1));
-    expect(document.activeElement).toBe(anchor);
-    expect(scrollIntoViewMock).not.toHaveBeenCalled();
-    expect(focusSpy).not.toHaveBeenCalledWith({ preventScroll: true });
   });
 });

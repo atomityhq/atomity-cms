@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Selection } from "@tiptap/pm/state";
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import {
   Bold,
@@ -33,15 +32,13 @@ import { insertImage } from "./insertImage";
 export interface RichTextEditorProps {
   value: ContentDoc;
   onChange: (doc: ContentDoc) => void;
-  /** Focuses the editor at the end on mount without scrolling the page (used after an explicit draft restore). */
-  focusEndOnMount?: boolean;
 }
 
 /**
  * The content body editor. Content goes in and out as Tiptap JSON — the format the
  * backend stores — never HTML.
  */
-export function RichTextEditor({ value, onChange, focusEndOnMount = false }: RichTextEditorProps) {
+export function RichTextEditor({ value, onChange }: RichTextEditorProps) {
   const editor = useEditor({
     extensions: editorExtensions,
     content: value,
@@ -49,20 +46,12 @@ export function RichTextEditor({ value, onChange, focusEndOnMount = false }: Ric
     immediatelyRender: false,
     onUpdate: ({ editor }) => onChange(editor.getJSON() as ContentDoc),
     editorProps: {
-      attributes: { class: "post-content", "aria-label": "Content", "aria-multiline": "true", role: "textbox","data-field-target": "body", },
+      attributes: { class: "post-content", "aria-label": "Content", "aria-multiline": "true", role: "textbox" },
     },
   });
 
-  useEffect(() => {
-    if (!editor || !focusEndOnMount) return;
-    editor.view.dispatch(editor.state.tr.setSelection(Selection.atEnd(editor.state.doc)));
-    (editor.view.dom as HTMLElement).focus({ preventScroll: true });
-  }, [editor, focusEndOnMount]);
-
   return (
-    <div
-
-      className="rounded-lg border-[1.5px] border-line bg-card shadow-card">
+    <div className="rounded-lg border-[1.5px] border-line bg-card shadow-card">
       {editor ? <Toolbar editor={editor} /> : <div className="h-[42px] border-b border-line" />}
       <EditorContent editor={editor} className="min-h-[420px] px-6 py-5" />
     </div>
