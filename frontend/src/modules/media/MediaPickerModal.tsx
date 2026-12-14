@@ -99,7 +99,7 @@ export function MediaPickerModal({ title = "Choose an image", onSelect, onClose 
       {media.error ? (
         <ErrorState title="Couldn't load the library" error={media.error} onRetry={media.reload} />
       ) : media.loading && !media.data ? (
-        <div className="grid grid-cols-4 gap-2.5">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
           {Array.from({ length: 8 }, (_, i) => (
             <div key={i} className="skeleton aspect-[4/3]" />
           ))}
@@ -111,7 +111,7 @@ export function MediaPickerModal({ title = "Choose an image", onSelect, onClose 
           description={query ? "Try another search." : "Upload an image to get started."}
         />
       ) : (
-        <div role="listbox" aria-label="Images" className="grid grid-cols-4 gap-2.5">
+        <div role="listbox" aria-label="Images" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
           {items.map((item) => {
             const isSelected = item.id === selectedId;
             return (

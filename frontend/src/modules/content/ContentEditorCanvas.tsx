@@ -423,7 +423,7 @@ function ContentEditor({
   return (
     <div className="flex flex-col">
       {/* Action bar */}
-      <div className="sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-page/95 px-[var(--page-pad)] py-2.5 backdrop-blur">
+      <div className="sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-page/95 px-[var(--page-pad)] py-2.5 backdrop-blur">
         <GuardedLink href="/content" className="flex items-center gap-1.5 text-[12px] font-semibold text-secondary hover:text-ink">
           <ArrowLeft size={14} aria-hidden /> Content
         </GuardedLink>
@@ -433,7 +433,7 @@ function ContentEditor({
           {saveState}
         </span>
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           {status === "PUBLISHED" ? (
             <>
               <button
@@ -504,7 +504,7 @@ function ContentEditor({
 
       {recoveryDraft && (
         <div className="mx-auto w-full max-w-[1280px] px-[var(--page-pad)] pt-4">
-          <div className="flex items-center gap-3 rounded-md border border-warning bg-warning-bg px-4 py-3">
+          <div className="flex flex-wrap items-center gap-3 rounded-md border border-warning bg-warning-bg px-4 py-3 sm:flex-nowrap">
             <CircleAlert size={16} className="mt-px shrink-0 text-warning" aria-hidden />
             <p className="flex-1 text-[12.5px] text-secondary">
               {recoveryDraft.baseVersion !== (initial?.version ?? null)
@@ -540,7 +540,7 @@ function ContentEditor({
               }}
               placeholder="Title"
               aria-invalid={Boolean(titleError)}
-              className="w-full resize-none bg-transparent text-[30px] leading-tight font-bold tracking-[-0.02em] outline-none [field-sizing:content] placeholder:text-[var(--atomity-gray-300)]"
+              className="w-full resize-none bg-transparent text-[24px] leading-tight font-bold tracking-[-0.02em] outline-none [field-sizing:content] placeholder:text-[var(--atomity-gray-300)] sm:text-[30px]"
             />
             <div className="flex justify-between text-[11px]">
               <span className="text-error-text" role={titleError ? "alert" : undefined}>

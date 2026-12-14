@@ -125,7 +125,7 @@ export function ContentListCanvas() {
               setType(e.target.value);
               setPage(0);
             }}
-            className="w-[170px]"
+            className="w-full sm:w-[170px]"
             options={[{ value: "", label: "All types" }, ...(types.data ?? []).map((t) => ({ value: t.key, label: t.displayName }))]}
           />
           <Select
@@ -135,7 +135,7 @@ export function ContentListCanvas() {
               setStatus(e.target.value as PostStatus | "");
               setPage(0);
             }}
-            className="w-[150px]"
+            className="w-full sm:w-[150px]"
             options={[{ value: "", label: "All statuses" }, ...POST_STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] }))]}
           />
           {hasFilters && (
@@ -154,7 +154,7 @@ export function ContentListCanvas() {
           )}
         </div>
 
-        <div className="px-1">
+        <div className="overflow-x-auto px-1">
           {posts.error ? (
             <div className="p-4">
               <ErrorState title="Couldn't load content" error={posts.error} onRetry={posts.reload} />

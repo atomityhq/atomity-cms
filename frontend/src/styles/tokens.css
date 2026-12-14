@@ -77,6 +77,12 @@
   --editor-sidebar-w: 340px;
 }
 
+@media (max-width: 639px) {
+  :root {
+    --page-pad: 16px;
+  }
+}
+
 /* Feedback colors, radius and shadow scales live in @theme (not :root) because Tailwind owns these
    namespaces: declaring them here emits the same CSS variables on :root *and*
    generates the matching utilities (`rounded-lg`, `shadow-card`, …). */

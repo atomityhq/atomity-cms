@@ -54,7 +54,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <div aria-live="polite" className="pointer-events-none fixed right-5 bottom-5 z-[var(--z-toast)] flex w-[360px] flex-col gap-2">
+      <div aria-live="polite" className="pointer-events-none fixed right-4 bottom-4 left-4 z-[var(--z-toast)] flex flex-col gap-2 sm:right-5 sm:bottom-5 sm:left-auto sm:w-[360px]">
         {toasts.map((toast) => {
           const Icon = ICONS[toast.tone];
           return (

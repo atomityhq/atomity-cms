@@ -106,7 +106,7 @@ export function Modal({ title, description, onClose, maxWidth = 520, footer, chi
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-[var(--backdrop)] p-6"
+      className="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center bg-[var(--backdrop)] p-4 sm:p-6"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -117,18 +117,18 @@ export function Modal({ title, description, onClose, maxWidth = 520, footer, chi
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className="flex max-h-[calc(100vh-48px)] w-full flex-col rounded-2xl border-[1.5px] border-line bg-card shadow-modal outline-none"
+        className="flex max-h-[calc(100vh-32px)] w-full flex-col rounded-2xl border-[1.5px] border-line bg-card shadow-modal outline-none sm:max-h-[calc(100vh-48px)]"
         style={{ maxWidth }}
       >
-        <div className="flex items-start justify-between gap-4 px-6 pt-5 pb-3">
+        <div className="flex items-start justify-between gap-4 px-4 pt-4 pb-3 sm:px-6 sm:pt-5">
           <div>
             <h2 className="text-[15px] leading-snug font-bold">{title}</h2>
             {description && <p className="mt-1 text-[12px] text-muted">{description}</p>}
           </div>
           <IconButton icon={X} label="Close" onClick={onClose} size={24} iconSize={16} />
         </div>
-        <div ref={contentRef} className="min-h-0 flex-1 overflow-y-auto px-6 pb-5">{children}</div>
-        {footer && <div className="flex justify-end gap-2 border-t border-line px-6 py-3.5">{footer}</div>}
+        <div ref={contentRef} className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 sm:px-6 sm:pb-5">{children}</div>
+        {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line px-4 py-3 sm:px-6 sm:py-3.5">{footer}</div>}
       </div>
     </div>,
     document.body,

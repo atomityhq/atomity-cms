@@ -28,6 +28,8 @@ import { cn } from "@/lib/utils";
 import { MediaPickerModal } from "@/modules/media/MediaPickerModal";
 import type { ContentDoc } from "@/types/content";
 import { editorExtensions } from "./extensions";
+import { FontFamilySelect } from "./FontFamilySelect";
+import { FONT_FAMILIES, getSelectionFontState } from "./fonts";
 import { insertImage } from "./insertImage";
 
 export interface RichTextEditorProps {
@@ -64,7 +66,7 @@ export function RichTextEditor({ value, onChange, focusEndOnMount = false }: Ric
 
       className="rounded-lg border-[1.5px] border-line bg-card shadow-card">
       {editor ? <Toolbar editor={editor} /> : <div className="h-[42px] border-b border-line" />}
-      <EditorContent editor={editor} className="min-h-[420px] px-6 py-5" />
+      <EditorContent editor={editor} className="min-h-[360px] px-4 py-4 sm:min-h-[420px] sm:px-6 sm:py-5" />
     </div>
   );
 }
@@ -78,23 +80,29 @@ function Toolbar({ editor }: { editor: Editor }) {
   // The toolbar re-renders only when one of these flags changes, not on every keystroke.
   const state = useEditorState({
     editor,
-    selector: ({ editor: e }) => ({
-      bold: e.isActive("bold"),
-      italic: e.isActive("italic"),
-      underline: e.isActive("underline"),
-      strike: e.isActive("strike"),
-      code: e.isActive("code"),
-      paragraph: e.isActive("paragraph"),
-      h2: e.isActive("heading", { level: 2 }),
-      h3: e.isActive("heading", { level: 3 }),
-      bulletList: e.isActive("bulletList"),
-      orderedList: e.isActive("orderedList"),
-      blockquote: e.isActive("blockquote"),
-      codeBlock: e.isActive("codeBlock"),
-      link: e.isActive("link"),
-      canUndo: e.can().undo(),
-      canRedo: e.can().redo(),
-    }),
+    selector: ({ editor: e }) => {
+      const font = getSelectionFontState(e);
+      return {
+        bold: e.isActive("bold"),
+        italic: e.isActive("italic"),
+        underline: e.isActive("underline"),
+        strike: e.isActive("strike"),
+        code: e.isActive("code"),
+        paragraph: e.isActive("paragraph"),
+        h2: e.isActive("heading", { level: 2 }),
+        h3: e.isActive("heading", { level: 3 }),
+        bulletList: e.isActive("bulletList"),
+        orderedList: e.isActive("orderedList"),
+        blockquote: e.isActive("blockquote"),
+        codeBlock: e.isActive("codeBlock"),
+        link: e.isActive("link"),
+        fontStatus: font.status,
+        fontId: font.key,
+        canFontFamily: e.can().setFontFamily(FONT_FAMILIES[0].fontFamily),
+        canUndo: e.can().undo(),
+        canRedo: e.can().redo(),
+      };
+    },
   });
 
   const chain = () => editor.chain().focus();
@@ -103,11 +111,18 @@ function Toolbar({ editor }: { editor: Editor }) {
     <div
       role="toolbar"
       aria-label="Formatting"
-      className="sticky top-0 z-10 flex flex-wrap items-center gap-0.5 rounded-t-lg border-b border-line bg-card px-2 py-1.5"
+      className="sticky top-0 z-10 flex flex-wrap items-center gap-1 rounded-t-lg border-b border-line bg-card px-2 py-1.5 sm:gap-0.5 sm:px-2.5"
     >
       <ToolButton icon={Pilcrow} label="Paragraph" active={state.paragraph} onClick={() => chain().setParagraph().run()} />
       <ToolButton icon={Heading2} label="Heading 2" active={state.h2} onClick={() => chain().toggleHeading({ level: 2 }).run()} />
       <ToolButton icon={Heading3} label="Heading 3" active={state.h3} onClick={() => chain().toggleHeading({ level: 3 }).run()} />
+      <Divider />
+      <FontFamilySelect
+        editor={editor}
+        fontStatus={state.fontStatus}
+        fontId={state.fontId}
+        disabled={!state.canFontFamily}
+      />
       <Divider />
       <ToolButton icon={Bold} label="Bold (Ctrl+B)" active={state.bold} onClick={() => chain().toggleBold().run()} />
       <ToolButton icon={Italic} label="Italic (Ctrl+I)" active={state.italic} onClick={() => chain().toggleItalic().run()} />

@@ -92,7 +92,7 @@ export function MediaLibraryCanvas() {
         }}
       />
 
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="w-full max-w-[320px]">
           <SearchInput label="Search images" placeholder="Search by file name or alt text" value={query} onChange={setQuery} />
         </div>
