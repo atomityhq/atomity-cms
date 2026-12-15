@@ -18,6 +18,7 @@ import { formatBytes, formatDate, pluralize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ACCEPTED_IMAGE_TYPES, MAX_IMAGE_BYTES, type Media } from "@/types/media";
 import { deleteMedia, listMedia, updateMediaAlt, uploadMedia } from "./api";
+import { enterDragTarget, leaveDragTarget } from "./dropZone";
 
 export function MediaLibraryCanvas() {
   const toast = useToast();
@@ -25,6 +26,8 @@ export function MediaLibraryCanvas() {
   const [query, setQuery] = useState("");
   const [uploading, setUploading] = useState(0);
   const [dragging, setDragging] = useState(false);
+  /** Elements inside the page the dragged file is over; empty once it has left (see ./dropZone). */
+  const dragTargets = useRef<EventTarget[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -54,6 +57,9 @@ export function MediaLibraryCanvas() {
   return (
     <div
       className="mx-auto flex w-full max-w-[1280px] flex-col gap-5 p-[var(--page-pad)]"
+      onDragEnter={(e) => {
+        if (e.dataTransfer.types.includes("Files")) dragTargets.current = enterDragTarget(dragTargets.current, e.target);
+      }}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes("Files")) {
           e.preventDefault();
@@ -61,10 +67,12 @@ export function MediaLibraryCanvas() {
         }
       }}
       onDragLeave={(e) => {
-        if (e.currentTarget === e.target) setDragging(false);
+        dragTargets.current = leaveDragTarget(e.currentTarget, dragTargets.current, e.target);
+        if (dragTargets.current.length === 0) setDragging(false);
       }}
       onDrop={(e) => {
         e.preventDefault();
+        dragTargets.current = [];
         setDragging(false);
         void uploadFiles(Array.from(e.dataTransfer.files));
       }}
