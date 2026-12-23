@@ -133,9 +133,7 @@ describe("ContentEditorCanvas recovery with real RichTextEditor : Issue #53", ()
     expect(tiptapEditor).toBeDefined();
     // Selection.atEnd(doc) places the cursor inside the last block node, after its last character.
     // That position is doc.content.size - 1 (one before the outer doc's closing token).
-    await waitFor(() => {
-      expect(tiptapEditor!.state.selection.$head.pos).toBe(tiptapEditor!.state.doc.content.size - 1);
-    });
+    expect(tiptapEditor!.state.selection.$head.pos).toBe(tiptapEditor!.state.doc.content.size - 1);
 
     // Undo should not revert back to the discarded server body because the editor remounted cleanly.
     const undoBtn = screen.getByRole("button", { name: "Undo (Ctrl+Z)" }) as HTMLButtonElement;
