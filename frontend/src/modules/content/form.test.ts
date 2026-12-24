@@ -156,7 +156,8 @@ describe("validateForm", () => {
   });
 
   it("wants number fields to be whole, non-negative numbers", () => {
-    for (const value of ["1.5", "-1", "abc", "1000001"]) {
+    // "5e" and "1e3" are issue #85: exponent notation must not pass as a whole number.
+    for (const value of ["1.5", "-1", "abc", "1000001", "5e", "1e3"]) {
       expect(validateForm(filled({ type: "docs", fields: { order: value } }), DOCS).fields.order).toBeDefined();
     }
     expect(validateForm(filled({ type: "docs", fields: { order: "1000000" } }), DOCS).fields.order).toBeUndefined();

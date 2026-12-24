@@ -50,8 +50,11 @@ vi.mock("@/hooks/useUnsavedChangesWarning", () => ({
 vi.mock("@/components/ui/Toast", () => ({
   useToast: () => toast,
 }));
-vi.mock("./EditorSidebar", () => ({
-  EditorSidebar: ({
+// Tests that need the real field inputs and their error messages set `sidebar.real = true`.
+const sidebar = vi.hoisted(() => ({ real: false }));
+vi.mock("./EditorSidebar", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./EditorSidebar")>();
+  const MockSidebar = ({
                     form,
                     onSlugChange,
                     onFieldChange,
@@ -72,8 +75,13 @@ vi.mock("./EditorSidebar", () => ({
         onChange={(e) => onFieldChange?.("section", e.target.value)}
       />
     </>
-  ),
-}));
+  );
+  return {
+    ...actual,
+    EditorSidebar: (props: React.ComponentProps<typeof actual.EditorSidebar>) =>
+      sidebar.real ? <actual.EditorSidebar {...props} /> : <MockSidebar {...props} />,
+  };
+});
 vi.mock("./RichTextEditor", () => ({
   RichTextEditor: () => (
     <div role="textbox" aria-label="Content" data-field-target="body" tabIndex={-1} />
@@ -1194,6 +1202,159 @@ describe("ContentEditorCanvas : focus on invalid field", () => {
     expect(document.activeElement).toBe(anchor);
     expect(scrollIntoViewMock).not.toHaveBeenCalled();
     expect(focusSpy).not.toHaveBeenCalledWith({ preventScroll: true });
+  });
+});
+
+describe("ContentEditorCanvas : Issue #85", () => {
+  // The real sidebar renders the Order input and its validation message.
+  beforeEach(() => {
+    sidebar.real = true;
+  });
+  afterEach(() => {
+    sidebar.real = false;
+  });
+
+  const ORDER_ERROR = /Use a whole number from 0 to/;
+
+  function orderInput() {
+    return screen.getByLabelText("Order") as HTMLInputElement;
+  }
+
+  it("keeps a malformed Order in a new Documentation item and blocks create", async () => {
+    // Step 1: Open the editor for a new Documentation item.
+    render(<ContentEditorCanvas initialType="docs" />);
+    await screen.findByRole("textbox", { name: "Title" });
+
+    // Step 2: Type a malformed Order.
+    fireEvent.change(orderInput(), { target: { value: "5e" } });
+    expect(orderInput().value).toBe("5e");
+
+    // Step 3: Try to save the draft.
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+
+    // Step 4: The validation error is shown on the Order field.
+    expect(await screen.findByText(ORDER_ERROR)).toBeTruthy();
+    expect(orderInput().getAttribute("aria-invalid")).toBe("true");
+
+    // Step 5: The input still holds what was typed.
+    expect(orderInput().value).toBe("5e");
+
+    // Step 6: No create request was sent.
+    expect(api.createPost).not.toHaveBeenCalled();
+  });
+
+  it("keeps a malformed Order in an existing Documentation item and blocks update", async () => {
+    // Step 1: Load an existing Documentation item with a valid Order.
+    api.getPost.mockResolvedValue(
+      post({ type: "docs", title: "Doc", slug: "doc", fields: { section: "Intro", order: 2 } }),
+    );
+    await loadEditor();
+    expect(orderInput().value).toBe("2");
+
+    // Step 2: Replace the Order with a malformed value.
+    fireEvent.change(orderInput(), { target: { value: "5e" } });
+    expect(orderInput().value).toBe("5e");
+
+    // Step 3: Try to save with Ctrl+S.
+    pressSaveShortcut();
+
+    // Step 4: The validation error is shown on the Order field.
+    expect(await screen.findByText(ORDER_ERROR)).toBeTruthy();
+    expect(orderInput().getAttribute("aria-invalid")).toBe("true");
+
+    // Step 5: The input still holds what was typed, and the change is still unsaved.
+    expect(orderInput().value).toBe("5e");
+    expect(screen.getByText("Unsaved changes")).toBeTruthy();
+
+    // Step 6: No update request was sent.
+    expect(api.updatePost).not.toHaveBeenCalled();
+  });
+
+  function existingDoc(fields: Post["fields"]) {
+    return post({ type: "docs", title: "Doc", slug: "doc", fields });
+  }
+
+  it("creates a new Documentation item with a valid Order sent as a number", async () => {
+    api.createPost.mockResolvedValue(
+      post({ id: "p2", type: "docs", title: "Guide", slug: "guide", fields: { section: "Intro", order: 5 } }),
+    );
+    render(<ContentEditorCanvas initialType="docs" />);
+    await screen.findByRole("textbox", { name: "Title" });
+
+    editTitle("Guide");
+    fireEvent.change(document.getElementById("field-section")!, { target: { value: "Intro" } });
+    fireEvent.change(orderInput(), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+
+    await waitFor(() => expect(api.createPost).toHaveBeenCalledTimes(1));
+    const body = api.createPost.mock.calls[0][0];
+    expect(body.type).toBe("docs");
+    expect(body.fields).toEqual({ section: "Intro", order: 5 });
+    expect(typeof body.fields.order).toBe("number");
+    expect(screen.queryByText(ORDER_ERROR)).toBeNull();
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/content/p2"));
+  });
+
+  it("updates an existing Documentation item with a changed valid Order", async () => {
+    api.getPost.mockResolvedValue(existingDoc({ section: "Intro", order: 2 }));
+    api.updatePost.mockResolvedValue({ ...existingDoc({ section: "Intro", order: 7 }), version: 4 });
+    await loadEditor();
+    expect(orderInput().value).toBe("2");
+
+    fireEvent.change(orderInput(), { target: { value: "7" } });
+    pressSaveShortcut();
+
+    await waitFor(() => expect(api.updatePost).toHaveBeenCalledTimes(1));
+    const [id, body] = api.updatePost.mock.calls[0];
+    expect(id).toBe("p1");
+    expect(body.version).toBe(3);
+    expect(body.fields).toEqual({ section: "Intro", order: 7 });
+    expect(typeof body.fields.order).toBe("number");
+    expect(screen.queryByText(ORDER_ERROR)).toBeNull();
+    await waitFor(() => expect(screen.queryByText("Unsaved changes")).toBeNull());
+    expect(orderInput().value).toBe("7");
+  });
+
+  it("creates a new Documentation item with an empty optional Order left out of the request", async () => {
+    api.createPost.mockResolvedValue(
+      post({ id: "p2", type: "docs", title: "Guide", slug: "guide", fields: { section: "Intro" } }),
+    );
+    render(<ContentEditorCanvas initialType="docs" />);
+    await screen.findByRole("textbox", { name: "Title" });
+
+    editTitle("Guide");
+    fireEvent.change(document.getElementById("field-section")!, { target: { value: "Intro" } });
+    expect(orderInput().value).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+
+    await waitFor(() => expect(api.createPost).toHaveBeenCalledTimes(1));
+    const body = api.createPost.mock.calls[0][0];
+    expect(body.fields).toEqual({ section: "Intro" });
+    expect("order" in body.fields).toBe(false);
+    expect(screen.queryByText(ORDER_ERROR)).toBeNull();
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/content/p2"));
+  });
+
+  it("updates an existing Documentation item after its optional Order is cleared, leaving it out", async () => {
+    api.getPost.mockResolvedValue(existingDoc({ section: "Intro", order: 2 }));
+    api.updatePost.mockResolvedValue({ ...existingDoc({ section: "Intro" }), version: 4 });
+    await loadEditor();
+    expect(orderInput().value).toBe("2");
+
+    fireEvent.change(orderInput(), { target: { value: "" } });
+    expect(screen.getByText("Unsaved changes")).toBeTruthy();
+    pressSaveShortcut();
+
+    await waitFor(() => expect(api.updatePost).toHaveBeenCalledTimes(1));
+    const [id, body] = api.updatePost.mock.calls[0];
+    expect(id).toBe("p1");
+    expect(body.version).toBe(3);
+    // Empty fields are omitted (not sent as null), matching requestFields' omission rule.
+    expect(body.fields).toEqual({ section: "Intro" });
+    expect("order" in body.fields).toBe(false);
+    expect(screen.queryByText(ORDER_ERROR)).toBeNull();
+    await waitFor(() => expect(screen.queryByText("Unsaved changes")).toBeNull());
+    expect(orderInput().value).toBe("");
   });
 });
 

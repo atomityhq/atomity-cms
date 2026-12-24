@@ -321,5 +321,5 @@ const INPUT_ATTRIBUTES: Record<Exclude<FieldDefinition["type"], "boolean" | "sel
   text: { type: "text" },
   url: { type: "url", inputMode: "url", placeholder: "https://" },
   date: { type: "date" },
-  number: { type: "number", inputMode: "numeric", min: 0, step: 1 },
+  number: { type: "text", inputMode: "numeric" },
 };
