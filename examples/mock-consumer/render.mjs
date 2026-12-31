@@ -10,11 +10,40 @@ export function esc(value) {
     .replaceAll("'", "&#39;");
 }
 
-/** Only http(s), mailto and site-relative links survive; "javascript:" and friends become "#". */
-export function safeUrl(url) {
+/**
+ * Shared core for link and image URL policy (#101).
+ *
+ * Links and images have different backend contracts
+ * (ContentAnalyzer.SAFE_LINK vs SAFE_IMAGE_SRC), so the check is split by
+ * caller instead of widening one shared regex: fragments and mailto: are
+ * link-only, and images are limited to http(s):// and site-relative paths.
+ *
+ * Both wrappers return the trimmed value verbatim if allowed, "#" if not.
+ * No URL normalisation, so fragments, casing and cmsUrl prefixing behave
+ * exactly as before. Backslashes and C0/DEL control characters are
+ * rejected anywhere: browsers strip tab/CR/LF before parsing and treat
+ * "\" as "/" in special schemes, so forms like "/\evil.example" or
+ * "/<TAB>/evil.example" would otherwise resolve protocol-relative.
+ */
+function safeUrlCore(url, { allowFragment, allowMailto }) {
   const value = String(url ?? "").trim();
-  if (/^(https?:|mailto:)/i.test(value) || (value.startsWith("/") && !value.startsWith("//"))) return value;
+  if (!value) return "#";
+  if (/[\\\u0000-\u001f\u007f]/.test(value)) return "#";
+  if (/^https?:\/\//i.test(value)) return value;
+  if (value.startsWith("/") && !value.startsWith("//")) return value;
+  if (allowMailto && /^mailto:/i.test(value)) return value;
+  if (allowFragment && value.startsWith("#")) return value;
   return "#";
+}
+
+/** Link hrefs: http(s)://, mailto:, site-relative paths and #fragments survive. */
+export function safeLinkUrl(url) {
+  return safeUrlCore(url, { allowFragment: true, allowMailto: true });
+}
+
+/** Image srcs: only http(s):// and site-relative paths survive. */
+export function safeImageUrl(url) {
+  return safeUrlCore(url, { allowFragment: false, allowMailto: false });
 }
 
 /**
@@ -52,7 +81,7 @@ export function renderNode(node, options = {}) {
     case "hardBreak":
       return "<br>";
     case "image": {
-      const src = safeUrl(node.attrs?.src);
+      const src = safeImageUrl(node.attrs?.src);
       const absolute = src.startsWith("/") && options.cmsUrl ? options.cmsUrl.replace(/\/$/, "") + src : src;
       return `<img src="${esc(absolute)}" alt="${esc(node.attrs?.alt ?? "")}" style="max-width:100%">`;
     }
@@ -76,7 +105,7 @@ function renderMarks(html, marks) {
       case "code":
         return `<code>${inner}</code>`;
       case "link":
-        return `<a href="${esc(safeUrl(mark.attrs?.href))}" rel="noopener noreferrer">${inner}</a>`;
+        return `<a href="${esc(safeLinkUrl(mark.attrs?.href))}" rel="noopener noreferrer">${inner}</a>`;
       case "underline":
         return `<u>${inner}</u>`;
       default:
